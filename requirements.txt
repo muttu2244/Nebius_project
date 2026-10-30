@@ -1,0 +1,26 @@
+# AI Job & Market Intelligence Agent -- dependencies
+#
+# Offline mode (`python -m agent --offline run`) needs only pydantic.
+# Everything vendor-specific is imported lazily, so a missing key or package
+# degrades to the offline path instead of crashing the run.
+
+pydantic>=2.7
+python-dotenv>=1.0
+
+# Station 1: web search for AI agents (Tavily)
+tavily-python>=0.5
+
+# Stations 2 and 4: LangChain orchestration over Nebius Token Factory
+langchain>=0.3
+langchain-core>=0.3
+langchain-nebius>=0.1
+
+# Raw SDK used by scripts/smoke_nebius.py (also pulled in via langchain-nebius)
+openai>=1.40
+
+# Tests
+pytest>=8.0
+
+deepagents
+langchain-tavily
+tavily-python

@@ -1,0 +1,17 @@
+# secrets
+.env
+
+# generated state (regenerate any time with a run)
+data/
+digests/
+logs/
+
+# python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+build/
+dist/
+*.egg-info/

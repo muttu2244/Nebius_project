@@ -1,0 +1,12 @@
+# Daily run for the AI Job & Market Intelligence Agent.
+#
+# Install on any always-on host (a small Nebius Container VM, or inside the
+# job image itself):
+#
+#   crontab deploy/crontab.example
+#
+# Then confirm it is registered with: crontab -l
+#
+# 07:00 every day. PATH matters in cron: use the absolute python path and cd
+# into the project so relative DB_PATH/DIGESTS_DIR/LOGS_DIR resolve.
+0 7 * * * cd /app && /usr/local/bin/python -m agent run >> /app/logs/cron.log 2>&1

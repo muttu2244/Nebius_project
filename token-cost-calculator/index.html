@@ -1,0 +1,243 @@
+<!--
+  Nebius Token Factory - token cost calculator (one self-contained file).
+
+  COST FORMULA (all prices are USD per 1,000,000 tokens):
+    input cost per run  = (input tokens per run  / 1,000,000) * input price per 1M tokens
+    output cost per run = (output tokens per run / 1,000,000) * output price per 1M tokens
+    total cost per run  = input cost per run + output cost per run
+    projected cost      = total cost per run * number of runs
+  All four results are rendered in USD with exactly four decimal places.
+
+  Prices are values typed into the form (seeded defaults or presets); this page
+  never fetches pricing from the network. Preset prices are stated "as of
+  October 14, 2026" -- verify against the Token Factory console before billing.
+
+  Open directly with file:// -- no build step, no frameworks, no bundler,
+  plain CSS only, no external assets, no runtime network requests.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nebius Token Factory - Token Cost Calculator</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #f4f5fa;
+    color: #1b1d29;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    line-height: 1.5;
+  }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 1.6rem; margin: 0 0 6px; }
+  h2 { font-size: 1.1rem; margin: 0 0 12px; }
+  .lede { margin: 0 0 6px; color: #454a5e; font-size: .95rem; }
+  .asof { display: block; margin: 0 0 20px; font-size: .85rem; color: #5b6177; }
+  .asof a { color: #2b4bd8; }
+  form, .results {
+    background: #fff;
+    border: 1px solid #d8dbe7;
+    border-radius: 12px;
+    padding: 18px;
+    margin-bottom: 18px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 14px 18px;
+  }
+  label { display: block; font-size: .88rem; font-weight: 600; margin-bottom: 4px; }
+  input, select {
+    width: 100%;
+    padding: 9px 10px;
+    font-size: 1rem;
+    color: inherit;
+    background: #fff;
+    border: 1px solid #b9bed0;
+    border-radius: 8px;
+  }
+  input:focus, select:focus { outline: 2px solid #2b4bd8; outline-offset: 1px; }
+  input[aria-invalid="true"] { border-color: #b3261e; background: #fff6f5; }
+  .error { display: block; min-height: 1.15em; margin-top: 3px; font-size: .8rem; color: #b3261e; }
+  .hint { font-size: .78rem; color: #5b6177; margin-top: 3px; }
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 12px;
+  }
+  .card {
+    background: #f7f8fd;
+    border: 1px solid #e2e5f0;
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .card.hero { background: #eef1ff; border-color: #c8d0ff; }
+  .k { display: block; font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; color: #4d5370; }
+  .v { display: block; margin-top: 4px; font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .card.hero .v { font-size: 1.7rem; color: #1d2f9e; }
+  .foot { font-size: .8rem; color: #5b6177; }
+  @media (max-width: 480px) {
+    h1 { font-size: 1.3rem; }
+    .cards { grid-template-columns: 1fr; }
+    .v { font-size: 1.25rem; }
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <h1>Nebius Token Factory cost calculator</h1>
+  <p class="lede">Estimate what a workload costs on a Token Factory model. Results recompute on every keystroke.</p>
+  <span class="asof">Preset prices are <strong>as of October 14, 2026</strong> and are typed into the page by hand &mdash; nothing is fetched at runtime.
+    Verify current rates in the <a href="https://tokenfactory.nebius.com">Token Factory console</a> or the <a href="https://nebius.com/services/token-factory">Token Factory pricing page</a>.</span>
+
+  <form id="calc" novalidate>
+    <div class="grid">
+      <div class="field">
+        <label for="preset">Preset model</label>
+        <select id="preset" aria-describedby="preset-hint">
+          <option value="">Custom (edit the fields below)</option>
+          <option value="moonshotai/Kimi-K3" selected>moonshotai/Kimi-K3 &mdash; $3.00 / $15.00</option>
+          <option value="openai/gpt-oss-120b">openai/gpt-oss-120b &mdash; $0.15 / $0.60</option>
+          <option value="zai-org/GLM-5.3-Flash">zai-org/GLM-5.3-Flash &mdash; $0.15 / $0.50</option>
+          <option value="deepseek-ai/DeepSeek-V4-Flash-0731">deepseek-ai/DeepSeek-V4-Flash-0731 &mdash; $0.14 / $0.28</option>
+        </select>
+        <span class="hint" id="preset-hint">Choosing a preset fills model ID and both prices.</span>
+        <span class="error" id="preset-err"></span>
+      </div>
+      <div class="field">
+        <label for="modelId">Model ID</label>
+        <input id="modelId" type="text" value="moonshotai/Kimi-K3" autocomplete="off" spellcheck="false" aria-describedby="modelId-err">
+        <span class="error" id="modelId-err"></span>
+      </div>
+      <div class="field">
+        <label for="inPrice">Input price per 1M tokens (USD)</label>
+        <input id="inPrice" type="text" inputmode="decimal" value="3.00" autocomplete="off" aria-describedby="inPrice-err">
+        <span class="error" id="inPrice-err"></span>
+      </div>
+      <div class="field">
+        <label for="outPrice">Output price per 1M tokens (USD)</label>
+        <input id="outPrice" type="text" inputmode="decimal" value="15.00" autocomplete="off" aria-describedby="outPrice-err">
+        <span class="error" id="outPrice-err"></span>
+      </div>
+      <div class="field">
+        <label for="inTok">Input tokens per run</label>
+        <input id="inTok" type="text" inputmode="numeric" value="8000" autocomplete="off" aria-describedby="inTok-err">
+        <span class="error" id="inTok-err"></span>
+      </div>
+      <div class="field">
+        <label for="outTok">Output tokens per run</label>
+        <input id="outTok" type="text" inputmode="numeric" value="2000" autocomplete="off" aria-describedby="outTok-err">
+        <span class="error" id="outTok-err"></span>
+      </div>
+      <div class="field">
+        <label for="runs">Number of runs</label>
+        <input id="runs" type="text" inputmode="numeric" value="10" autocomplete="off" aria-describedby="runs-err">
+        <span class="error" id="runs-err"></span>
+      </div>
+    </div>
+  </form>
+
+  <section class="results" aria-labelledby="results-h">
+    <h2 id="results-h">Results</h2>
+    <div class="cards" aria-live="polite" aria-atomic="true">
+      <div class="card"><span class="k">Input cost per run</span><span class="v" id="r-in">$0.0000</span></div>
+      <div class="card"><span class="k">Output cost per run</span><span class="v" id="r-out">$0.0000</span></div>
+      <div class="card"><span class="k">Total cost per run</span><span class="v" id="r-total">$0.0000</span></div>
+      <div class="card hero"><span class="k">Projected cost for all runs</span><span class="v" id="r-all">$0.0000</span></div>
+    </div>
+  </section>
+
+  <p class="foot">Costs = tokens / 1,000,000 &times; price per 1M. Projected cost = total cost per run &times; number of runs. Prices are estimates supplied by you, not live quotes.</p>
+</main>
+
+<script>
+  "use strict";
+  var MILLION = 1000000;
+  var PRESETS = {
+    "moonshotai/Kimi-K3": [3.00, 15.00],
+    "openai/gpt-oss-120b": [0.15, 0.60],
+    "zai-org/GLM-5.3-Flash": [0.15, 0.50],
+    "deepseek-ai/DeepSeek-V4-Flash-0731": [0.14, 0.28]
+  };
+  var NUMERIC_FIELDS = ["inPrice", "outPrice", "inTok", "outTok", "runs"];
+  var ALL_FIELDS = ["modelId"].concat(NUMERIC_FIELDS);
+  var RESULT_IDS = ["r-in", "r-out", "r-total", "r-all"];
+  var NUMBER_RE = /^-?(\d+(\.\d*)?|\.\d+)$/;
+
+  function $(id) { return document.getElementById(id); }
+
+  function setError(id, message) {
+    $(id + "-err").textContent = message;
+    $(id).setAttribute("aria-invalid", message ? "true" : "false");
+  }
+
+  // Returns a finite, non-negative number, or null after writing an inline error.
+  function readField(id) {
+    var raw = $(id).value.trim();
+    if (raw === "") { setError(id, "This field is required."); return null; }
+    if (!NUMBER_RE.test(raw)) { setError(id, "Enter a number (letters and symbols are not allowed)."); return null; }
+    var n = Number(raw);
+    if (!isFinite(n)) { setError(id, "Enter a finite number."); return null; }
+    if (n < 0) { setError(id, "Value cannot be negative."); return null; }
+    setError(id, "");
+    return n;
+  }
+
+  function readModelId() {
+    var raw = $("modelId").value.trim();
+    if (raw === "") { setError("modelId", "Model ID is required."); return null; }
+    setError("modelId", "");
+    return raw;
+  }
+
+  function usd(n) {
+    if (!isFinite(n)) return "---";
+    return "$" + n.toFixed(4);
+  }
+
+  function showResults(values) {
+    for (var i = 0; i < RESULT_IDS.length; i++) {
+      $(RESULT_IDS[i]).textContent = values ? values[i] : "---";
+    }
+  }
+
+  function update() {
+    var model = readModelId();
+    var vals = {};
+    var valid = model !== null;
+    for (var i = 0; i < NUMERIC_FIELDS.length; i++) {
+      var v = readField(NUMERIC_FIELDS[i]);
+      if (v === null) { valid = false; } else { vals[NUMERIC_FIELDS[i]] = v; }
+    }
+    if (!valid) { showResults(null); return; }
+
+    var inputCost = (vals.inTok / MILLION) * vals.inPrice;
+    var outputCost = (vals.outTok / MILLION) * vals.outPrice;
+    var totalPerRun = inputCost + outputCost;
+    var projected = totalPerRun * vals.runs;
+    var nums = [inputCost, outputCost, totalPerRun, projected];
+    for (var j = 0; j < nums.length; j++) {
+      if (!isFinite(nums[j])) { showResults(null); return; }
+    }
+    showResults([usd(inputCost), usd(outputCost), usd(totalPerRun), usd(projected)]);
+  }
+
+  $("preset").addEventListener("change", function () {
+    var p = PRESETS[this.value];
+    if (p) {
+      $("modelId").value = this.value;
+      $("inPrice").value = p[0].toFixed(2);
+      $("outPrice").value = p[1].toFixed(2);
+    }
+    update();
+  });
+
+  for (var f = 0; f < ALL_FIELDS.length; f++) {
+    $(ALL_FIELDS[f]).addEventListener("input", update);
+  }
+  update();
+</script>
+</body>
+</html>
