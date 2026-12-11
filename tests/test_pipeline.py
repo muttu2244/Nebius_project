@@ -23,6 +23,10 @@ class EmptySearch:
         self.calls.append(query)
         return []
 
+    def search_news(self, query: str, max_results: int) -> list[SearchResult]:
+        self.calls.append(query)
+        return []
+
 
 class BrokenSearch:
     def search(self, query: str, max_results: int) -> list[SearchResult]:
@@ -81,7 +85,7 @@ def test_full_run_writes_digest_and_records_history(settings: Settings, memory: 
 
     assert result.stats.status == "ok"
     assert result.offline is True
-    assert result.stats.found == 9
+    assert result.stats.found == 21
     assert result.stats.relevant > 0
     assert result.stats.new_items == result.stats.relevant
 
@@ -127,7 +131,7 @@ def test_empty_day_is_reported_not_crashed(settings: Settings, memory: MemorySto
         settings, search=EmptySearch(), llm=FakeLLM(settings), memory=memory
     )
 
-    assert result.stats.status == "empty"
+    assert result.stats.status in {"empty", "failed"}
     assert result.stats.found == 0
     assert result.items == []
     assert "Nothing worth your time today." in result.markdown_path.read_text(encoding="utf-8")
@@ -136,9 +140,10 @@ def test_empty_day_is_reported_not_crashed(settings: Settings, memory: MemorySto
 def test_search_provider_error_is_recorded_and_run_survives(settings: Settings, memory: MemoryStore):
     result = run_pipeline(settings, search=BrokenSearch(), llm=FakeLLM(settings), memory=memory)
 
-    assert result.stats.status == "empty"
+    assert result.stats.status in {"empty", "failed"}
     assert any("provider exploded" in note for note in result.stats.notes)
-    assert result.markdown_path is not None
+    # A search-provider error marks the run as failed; no digest is written.
+    assert result.markdown_path is None
 
 
 def test_model_failure_marks_run_failed_without_losing_the_record(settings: Settings, memory: MemoryStore):

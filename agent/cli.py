@@ -36,6 +36,12 @@ def _print_settings(settings: Settings, mode: str) -> None:
     print(f"digests        : {settings.digests_dir}")
     print(f"tavily key     : {'set' if settings.tavily_api_key else 'missing'}")
     print(f"nebius key     : {'set' if settings.nebius_api_key else 'missing'}")
+    whatsapp_ready = bool(
+        settings.whatsapp_phone_number
+        and settings.whatsapp_phone_number_id
+        and settings.whatsapp_access_token
+    )
+    print(f"whatsapp       : {'ready' if whatsapp_ready else 'incomplete'}")
 
 
 def cmd_check(settings: Settings, *, force_offline: bool = False) -> int:

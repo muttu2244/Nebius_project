@@ -18,6 +18,7 @@ from pathlib import Path
 from .config import Settings
 from .deliver import (
     compact_digest_text,
+    deliver_digest,
     post_webhook,
     send_failure_alert,
     to_whatsapp_style,
@@ -253,25 +254,49 @@ def run_pipeline(
         seen_urls: set[str] = set()
         already_asked: list[str] = list(settings.all_queries)
         pending = list(settings.all_queries)
+        known = memory.seen  # long-term memory check: skip results already judged
         for round_index in range(settings.max_followup_rounds + 1):
             if not pending:
                 break
-            fresh = _collect(
-                settings=settings,
-                search=search,
-                llm=llm,
-                queries=pending,
-                stats=stats,
-                seen_urls=seen_urls,
-                screened=screened,
-                known=memory.seen,
-            )
+            # Tech/business news queries are handled by search_news(), which
+            # returns richer results for those specific queries.
+            fresh = []
+            stats.searches += len(pending)
+            for query in pending:
+                if query in settings.tech_business_news_queries:
+                    results = search.search_news(query, settings.results_per_query)
+                else:
+                    results = search.search(query, settings.results_per_query)
+                fresh.extend(results)
+            skipped_known = 0
+            for result in fresh:
+                stats.found += 1
+                key = canonical_url_key(result.url)
+                if not key or key in seen_urls:
+                    stats.duplicates += 1
+                    continue
+                seen_urls.add(key)
+                if known is not None and known(result.url):
+                    stats.duplicates += 1
+                    skipped_known += 1
+                    continue
+                judgement = _judge_one(llm, result, stats)
+                if judgement is None:
+                    continue
+                item = Screened(result=result, judgement=judgement)
+                stats.judged += 1
+                if judgement.relevant:
+                    stats.relevant += 1
+                screened.append(item)
+            if not screened:
+                stats.notes.append("no fresh results from any query; stopping the search loop")
+                break
             if round_index >= settings.max_followup_rounds:
                 break
-            plan = _plan_followups(llm, fresh, already_asked, stats)
+            plan = _plan_followups(llm, screened, already_asked, stats)
             if plan is None or plan.done or not plan.queries:
                 break
-            pending = [query for query in plan.queries if query not in already_asked]
+            pending = [q for q in plan.queries if q not in already_asked]
             if not pending:
                 break
             already_asked.extend(pending)
@@ -297,8 +322,10 @@ def run_pipeline(
         else:
             stats.status = "ok"
 
-        # -- station 4: summarize ---------------------------------------------
-        digest_items = [row_to_judgement(row) for row in memory.items_for_date(stats.run_date)]
+        # -- station 4: summarize ----------------------------------------------
+        digest_items = [
+            row_to_judgement(row) for row in memory.items_for_date(stats.run_date)
+        ]
         if digest_items:
             narrative = _summarize(llm, digest_items, stats)
         else:
@@ -317,13 +344,13 @@ def run_pipeline(
                 markdown, html, settings, run_date=stats.run_date
             )
             stats.digest_path = str(markdown_path) if markdown_path else None
-            if settings.deliver_webhook_url:
-                status = post_webhook(
-                    settings.deliver_webhook_url,
-                    to_whatsapp_style(compact_digest_text(narrative)),
-                    timeout=settings.http_timeout_seconds,
-                )
-                stats.notes.append(f"webhook delivery: {status}")
+            # Delivery: WhatsApp bot message, threaded reply, or generic webhook.
+            # The digest file is written either way; only the messenger changes.
+            if settings.deliver_webhook_url or settings.whatsapp_phone_number:
+                result = deliver_digest(settings, markdown)
+                stats.notes.append(f"delivery: {result.webhook_status}")
+                if result.errors:
+                    stats.notes.extend(result.errors)
     except Exception as exc:  # noqa: BLE001 - never lose the run record
         stats.status = "failed"
         stats.notes.append(f"unhandled error ({type(exc).__name__}): {exc}")

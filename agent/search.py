@@ -21,6 +21,10 @@ class SearchClient(Protocol):
         ...
 
 
+#: How far back a news search may reach, in days.
+NEWS_LOOKBACK_DAYS = 7
+
+
 class SearchError(RuntimeError):
     """Raised when the search provider cannot answer."""
 
@@ -51,15 +55,39 @@ class TavilySearchClient:
         return self._client
 
     def search(self, query: str, max_results: int) -> list[SearchResult]:
+        return self._run(query, max_results)
+
+    def search_news(self, query: str, max_results: int) -> list[SearchResult]:
+        """News-flavoured search for tech/business queries.
+
+        Uses Tavily's ``news`` topic so results are recent coverage rather than
+        evergreen pages, which is what the market-signals section needs.
+        """
+
+        return self._run(query, max_results, topic="news", days=NEWS_LOOKBACK_DAYS)
+
+    def _run(
+        self,
+        query: str,
+        max_results: int,
+        *,
+        topic: str | None = None,
+        days: int | None = None,
+    ) -> list[SearchResult]:
         client = self._get_client()
+        kwargs: dict[str, Any] = {
+            "query": query,
+            "max_results": max_results,
+            "search_depth": "basic",
+            "include_answer": False,
+            "include_raw_content": False,
+        }
+        if topic:
+            kwargs["topic"] = topic
+        if days:
+            kwargs["days"] = days
         try:
-            payload = client.search(
-                query=query,
-                max_results=max_results,
-                search_depth="basic",
-                include_answer=False,
-                include_raw_content=False,
-            )
+            payload = client.search(**kwargs)
         except Exception as exc:  # network, auth, quota -- all reported the same way
             raise SearchError(f"Tavily search failed for {query!r}: {exc}") from exc
 
